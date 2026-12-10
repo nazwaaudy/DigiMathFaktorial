@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Factorial Garden: Grow Your Knowledge!</title>
+<meta name="claude:search" content="Game edukasi 3D tentang faktorial dalam bahasa Indonesia. Pemain mempelajari materi, menjawab soal untuk mendapat bibit, menanam, menyiram, memanen, dan menjual. Mirip game berkebun bergaya balok dengan enam petak kebun bergiliran.">
+<style>
+:root{--p:#fff8dc;--i:#3b2a14;--g:#2f8f3a;--y:#ffd23f;--w:#8a5a2b;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--p:#26311f;--i:#f6efd2}}
+:root[data-theme=dark]{--p:#26311f;--i:#f6efd2}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#8fd3ff;color:var(--i);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif;position:relative}
+canvas{position:absolute;inset:0;touch-action:none}
+button,select,input,textarea{font:inherit;color:var(--i);background:var(--p);border:3px solid var(--w);border-radius:10px;padding:7px 11px}
+button{cursor:pointer;font-weight:bold;box-shadow:0 3px 0 var(--w)}button:disabled{opacity:.45}
+.go{background:var(--g);color:#fff}
+.bar{position:absolute;left:6px;right:6px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:none}.bar>*{pointer-events:auto}
+#top{top:6px}#bot{bottom:8px}
+#top .nav{background:var(--y);color:#3b2a14;font-size:18px;min-width:92px}
+.chip{background:var(--p);border:2px solid var(--w);border-radius:20px;padding:2px 10px;font-size:14px;font-weight:bold}
+#modal{position:absolute;inset:0;background:#0007;display:none;align-items:center;justify-content:center;padding:10px;z-index:5}
+#box{background:var(--p);border:6px solid var(--w);border-radius:18px;max-width:560px;width:100%;max-height:100%;overflow:auto;padding:14px;box-sizing:border-box}
+h2{margin:0 0 8px;color:var(--g)}h3{margin:12px 0 4px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:2px dashed var(--w);padding:8px 0}
+.opt{display:block;width:100%;margin:9px 0;text-align:left}
+.f{font-size:20px;font-weight:bold;text-align:center}
+.blk{display:inline-block;background:var(--y);color:#3b2a14;border-radius:6px;padding:4px 11px;margin:3px;animation:pop .5s both}
+textarea{width:100%;box-sizing:border-box}
+#toast{position:absolute;top:35%;left:50%;transform:translate(-50%,0);z-index:9;text-align:center;pointer-events:none;width:80%}
+.fx{position:absolute;z-index:8;font-size:28px;pointer-events:none;animation:fly 1.3s ease-out forwards}
+@keyframes fly{to{transform:translateY(-220px) rotate(200deg);opacity:0}}
+@keyframes pop{from{transform:scale(0)}}
+@media(prefers-reduced-motion:reduce){.blk,.fx{animation:none}.fx{display:none}}
+#pad{position:absolute;left:8px;bottom:8px;display:grid;grid-template-columns:repeat(3,52px);grid-auto-rows:48px;gap:5px}
+#pad button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:0;font-size:20px;opacity:.9}
+#pad [data-k=ArrowUp]{grid-column:2}#pad [data-k=ArrowLeft]{grid-column:1}
+@media(orientation:landscape){#bot{left:180px}#top>span{width:auto!important}}
+@media(orientation:landscape) and (max-height:500px){#top .nav{font-size:15px;min-width:0}button{padding:5px 8px}.chip{font-size:12px}}
+</style></head><body>
+<div class="bar" id="top"></div><div class="bar" id="bot"></div><div id="toast"></div>
+<div id="pad"><button data-k="ArrowUp" aria-label="Maju">▲</button><button data-k="ArrowLeft" aria-label="Kiri">◀</button><button data-k="ArrowDown" aria-label="Mundur">▼</button><button data-k="ArrowRight" aria-label="Kanan">▶</button></div>
+<div id="modal"><div id="box"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+// name, emoji, tier, price, sell, seconds, color
+const C=[['Carrot','🥕',0,0,12,25,0xff7a1a],['Tomato','🍅',1,15,32,40,0xe53935],['Potato','🥔',1,18,38,45,0xc89b5a],['Cabbage','🥬',1,22,46,50,0x8bd46e],['Corn','🌽',1,26,54,55,0xffd600],
+['Strawberry','🍓',2,60,125,70,0xff3355],['Sunflower','🌻',2,70,145,75,0xffc400],['Blueberry','🫐',2,80,168,80,0x3f51b5],['Pineapple','🍍',2,95,200,90,0xffb300],
+['Golden Apple','🍎',3,220,480,110,0xffd700],['Crystal Flower','💠',3,270,600,125,0x7ff3ff],['Rainbow Plant','🌈',3,320,720,140,0xff66cc],['Diamond Tree','💎',3,380,880,160,0xb3e5fc]];
+const TIER=['Free (sangat mudah)','Common (mudah)','Rare (menengah)','Super Rare (sulit)'],NQ=[1,3,3,5];
+const ACH={harvest:'First Harvest',a0:'Factorial Beginner',a2:'Math Gardener',a3:'Factorial Master'};
+const blank=i=>({name:'Pemain '+(i+1),money:50,inv:{},crop:{},plots:Array(6).fill(null),xp:0,done:0,ok:0,no:0,got:[],tiers:[],ach:[],ref:[]});
+let S={p:[0,1,2,3,4,5].map(blank),cur:0,mu:1,sf:1,mv:.4,sv:.6};
+try{const d=JSON.parse(localStorage.getItem('fg1'));if(d&&d.p)S=d}catch(e){}
+const save=()=>{try{localStorage.setItem('fg1',JSON.stringify(S))}catch(e){}};
+const me=()=>S.p[S.cur],lvl=p=>1+Math.floor(p.xp/100);
+// audio
+let ac;function tone(f,d,v,t=0,type='sine'){if(!ac||v<=0)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v*.2,n+.04);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+d)}
+const sfx=k=>S.sf&&({buy:[523,659,784],plant:[330,440],water:[880,700,990],ok:[659,880,1047],no:[300,250],harvest:[440,554,659],sell:[784,988,1175]})[k].forEach((f,i)=>tone(f,.35,S.sv,i*.09));
+let beat=0;setInterval(()=>{if(!S.mu||!ac)return;const sc=[262,294,330,392,440,523],ch=[[131,196],[110,165],[87,131],[98,147]][(beat>>3)%4];
+if(beat%8==0)ch.forEach(f=>tone(f,4,S.mv*.5));if(beat%2==0||Math.random()<.3)tone(sc[Math.random()*6|0],1.6,S.mv*.5,0,'triangle');if(Math.random()<.06)[2300,2700,2500].forEach((f,i)=>tone(f,.12,S.mv*.12,i*.13));beat++},500);
+addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}});
+function toast(t){$('toast').innerHTML='<span class="chip">'+t+'</span>';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').innerHTML='',2600)}
+function fx(e){for(let i=0;i<14;i++){const s=document.createElement('div');s.className='fx';s.textContent=i%2?e:'✨';s.style.left=10+Math.random()*80+'%';s.style.top=50+Math.random()*30+'%';document.body.append(s);setTimeout(()=>s.remove(),1400)}}
+// 3D
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x8fd3ff);
+const cam=new THREE.PerspectiveCamera(50,1,1,300);
+sc.add(new THREE.HemisphereLight(0xffffff,0x557744,.9));const sun=new THREE.DirectionalLight(0xffffff,.5);sun.position.set(10,20,8);sc.add(sun);
+const M={},mat=c=>M[c]||(M[c]=new THREE.MeshLambertMaterial({color:c}));
+const BG=new THREE.BoxGeometry(1,1,1),SG=new THREE.SphereGeometry(.5,10,8);
+function box(c,w,h,d,x,y,z,par=sc,g=BG){const m=new THREE.Mesh(g,mat(c));m.scale.set(w,h,d);m.position.set(x,y,z);par.add(m);return m}
+const ball=(c,s,x,y,z,p)=>box(c,s,s,s,x,y,z,p,SG);
+function label(t,x,y,z,par=sc){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.fillStyle='#fff8dc';g.fillRect(0,0,256,64);g.fillStyle='#3b2a14';g.font='bold 30px sans-serif';g.textAlign='center';g.fillText(t,128,43,244);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(5,1.25,1);s.position.set(x,y,z);par.add(s);return s}
+function person(shirt,hat){const g=new THREE.Group();box(0x3355aa,.9,.8,.5,0,.4,0,g);box(shirt,1.1,1,.6,0,1.3,0,g);box(0xffd2a6,.8,.8,.8,0,2.2,0,g);box(0x222222,.12,.12,.1,-.18,2.3,.42,g);box(0x222222,.12,.12,.1,.18,2.3,.42,g);box(hat,1.3,.18,1.3,0,2.65,0,g);box(hat,.8,.35,.8,0,2.85,0,g);sc.add(g);return g}
+box(0x6cc24a,120,1,100,0,-.5,0);box(0xd9b77a,44,.05,3,0,.03,0);
+for(let i=0;i<46;i++){const a=i/46*6.283,x=Math.cos(a)*34+Math.random()*3,z=Math.sin(a)*24+Math.random()*3;box(0x8a5a2b,.8,3,.8,x,1.5,z);box(i%3?0x2f8f3a:0x4caf50,3,2.5,3,x,4,z);box(0x57b947,1.8,1.5,1.8,x,5.8,z)}
+for(let i=0;i<150;i++){const x=Math.random()*56-28,z=Math.random()*4-2+(i%2?18:-18);ball([0xff6fa5,0xffffff,0xffe14d,0xb57bff][i%4],.35,x,.3,z)}
+const stalls=[[-24,0xe53935,'SEED SHOP'],[24,0x1e88e5,'SELL SHOP']].map(([x,c,n],k)=>{box(0x8a5a2b,5,1.3,2,x,.65,-1);for(const dx of[-2.4,2.4])box(0x8a5a2b,.3,4,.3,x+dx,2,-1);for(let i=0;i<6;i++)box(i%2?0xffffff:c,1,.4,3.2,x-2.5+i,4.1,-1);label(n,x,5.2,-1);const p=person(k?0x8e44ad:0x43a047,k?0xe53935:0xffd23f);p.position.set(x,0,-2.8);p.userData.npc=k;return p});
+const tiles=[],plotPos=[0,1,2,3,4,5].map(i=>[(i%3-1)*13,i<3?-9:9]),signs=[];
+plotPos.forEach(([x,z],i)=>{box(0xa8744a,10,.2,8,x,.1,z);for(let dx=-5;dx<=5;dx+=2.5)for(const dz of[-4,4])box(0xc9924f,.3,1.3,.3,x+dx,.65,z+dz);for(const dz of[-4,4])box(0xc9924f,10,.2,.15,x,.9,z+dz);for(const dx of[-5,5])box(0xc9924f,.15,.2,8,x+dx,.9,z);
+for(let j=0;j<6;j++){const m=box(0x6b4226,2.4,.3,2.4,x+(j%3-1)*3,.25,z+(j<3?-1.7:1.7));m.userData={pl:i,j};tiles.push(m)}});
+function drawSigns(){signs.forEach(s=>sc.remove(s));plotPos.forEach(([x,z],i)=>signs[i]=label((i==S.cur?'★ ':'')+S.p[i].name,x,3.6,z-4))}
+const av=person(0xff9800,0x2f8f3a),target=new THREE.Vector3();
+function go(x,z,snap){target.set(x,0,z);if(snap)av.position.copy(target)}
+const stage=pl=>Math.min(5,1+Math.floor(pl.g/C[pl.c][5]*4));
+function plant(ci,st){const g=new THREE.Group(),col=C[ci][6];if(st==1){ball(0x3b2412,.8,0,0,0,g);ball(0xf2dca0,.3,0,.4,0,g);return g}
+const h=[0,0,.5,1.1,1.7,1.9][st];box(0x3f9b3a,.18,h,.18,0,h/2,0,g);for(let i=0;i<st*2-2;i++){const l=ball(0x57c84d,1,Math.cos(i*2.4)*.4,h*(.3+i*.09),Math.sin(i*2.4)*.4,g);l.scale.set(.8,.15,.4);l.rotation.y=-i*2.4}
+if(st==4)for(let i=0;i<3;i++)ball(i%2?0xffffff:0xff8fc7,.35,Math.cos(i*2.1)*.45,h,Math.sin(i*2.1)*.45,g);
+if(st==5){for(let i=0;i<4;i++)ball(ci==11?[0xff3355,0xffc400,0x44cc55,0x4466ff][i]:col,.65,Math.cos(i*1.57)*.55,h-(i%2)*.4,Math.sin(i*1.57)*.55,g);ball(col,.8,0,h+.35,0,g)}return g}
+const models={};
+function drawPlants(){tiles.forEach((t,n)=>{const pl=S.p[t.userData.pl].plots[t.userData.j],key=pl?pl.c+'-'+stage(pl):'';if((models[n]||{}).k===key)return;if(models[n]&&models[n].m)sc.remove(models[n].m);let m=null;if(pl){m=plant(pl.c,stage(pl));m.position.set(t.position.x,.45,t.position.z);m.scale.setScalar(.1);sc.add(m)}models[n]={k:key,m}})}
+// input
+const ray=new THREE.Raycaster();let down;
+R.domElement.onpointerdown=e=>down=[e.clientX,e.clientY];
+R.domElement.onpointerup=e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>12)return;const r=R.domElement.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
+for(const h of ray.intersectObjects(sc.children,true)){let o=h.object;if(o.isSprite)continue;while(o.parent!==sc&&o.userData.npc==null)o=o.parent;if(o.userData.npc!=null){go(stalls[o.userData.npc].position.x,2,1);return talk(o.userData.npc)}
+let t=tiles.indexOf(o);if(t<0)t=Object.keys(models).find(k=>models[k].m===o);if(t!=null&&t>=0)return tapTile(tiles[t].userData);return go(h.point.x,h.point.z)}};
+const keys={};onkeydown=e=>keys[e.key]=1;onkeyup=e=>keys[e.key]=0;
+const stop=k=>{keys[k]=0;target.copy(av.position)};
+for(const b of $('pad').children){const k=b.dataset.k;b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[k]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>stop(k);b.oncontextmenu=e=>e.preventDefault()}
+const near=()=>stalls.findIndex(s=>Math.hypot(s.position.x-av.position.x,av.position.z-1)<7);
+// UI
+function open(h){$('box').innerHTML=h+'<p><button data-a="close">Tutup</button></p>';$('modal').style.display='flex';$('box').scrollTop=0}
+const shut=()=>$('modal').style.display='none';
+function hud(){const p=me(),n=near();$('top').innerHTML='<button class="nav" data-a="seeds">SEEDS</button><button class="nav" data-a="garden">GARDEN</button><button class="nav" data-a="sell">SELL</button><span class="bar" style="position:static;width:100%"><span class="chip">👤 '+esc(p.name)+'</span><span class="chip">💰 '+p.money+'</span><span class="chip">⭐ Level '+lvl(p)+' ('+p.xp%100+'/100)</span></span>';
+const grow=p.plots.filter(x=>x).map(x=>C[x.c][1]+(stage(x)==5?' siap!':' tahap '+stage(x)+', '+Math.ceil(C[x.c][5]-x.g)+' dtk')).join(' · ');
+$('bot').innerHTML=(grow?'<span class="chip">'+grow+'</span><span style="width:100%"></span>':'')+(n>=0?'<button class="go" data-a="talk" data-v="'+n+'">💬 Bicara</button>':'')+'<button data-a="inv">🎒 Bibit</button><button data-a="learn">📘 Learn Factorial</button><button data-a="stats">🏆 Progres</button><button data-a="set">⚙️</button>';$('pad').style.bottom=(innerWidth>innerHeight?8:$('bot').offsetHeight+16)+'px'}
+const talk=k=>open(k?'<h2>Sell Shop</h2><p>“Hello, Gardener! Apakah kamu memiliki hasil panen yang ingin dijual?”</p><button class="go" data-a="sell2">Lihat hasil panen</button>':'<h2>Seed Shop</h2><p>“Welcome to Seed Shop! Mau membeli bibit hari ini? Tapi, sebelum mendapatkan bibit, kamu harus menyelesaikan tantangan matematika terlebih dahulu!”</p><button class="go" data-a="shop">Beli bibit</button>');
+const shop=()=>open('<h2>Seed Shop</h2><p>💰 '+me().money+'</p>'+C.map((c,i)=>'<div class="row"><span style="font-size:30px">'+c[1]+'</span><span style="flex:1"><b>'+c[0]+'</b><br><small>'+TIER[c[2]]+' · '+NQ[c[2]]+' soal · jual '+c[4]+'</small></span><button data-a="learnSeed" data-v="'+i+'"'+(me().money<c[3]?' disabled':'')+'>'+(c[3]?'💰'+c[3]:'Gratis')+'</button></div>').join(''));
+// learning
+const eq=t=>'<p class="f">'+t+'</p>';
+const art=eq([4,'×',3,'×',2,'×',1,'= 24'].map((x,i)=>'<span class="blk" style="animation-delay:'+i*.2+'s">'+x+'</span>').join(''));
+const MAT=['<h3>1. Apa itu faktorial?</h3><p>Faktorial dari bilangan asli n adalah hasil kali semua bilangan asli dari n turun sampai 1. Notasinya n!</p>'+eq('n! = n × (n−1) × … × 2 × 1')+art+'<p>Khusus: <b>0! = 1</b>, karena hanya ada 1 cara menyusun nol benda. Juga 1! = 1.</p>',
+'<h3>2. Menghitung faktorial dasar</h3><p>Hitung tiap faktorial dulu, baru lakukan operasinya.</p>'+eq('n! = n × (n−1)!')+'<p>Jadi 5! = 5 × 4! = 5 × 24 = 120. Ingat: (a+b)! <b>tidak sama</b> dengan a! + b!.</p>',
+'<h3>3. Menyederhanakan faktorial</h3><p>Uraikan faktorial yang besar sampai muncul faktorial yang sama, lalu coret.</p>'+eq('6!/4! = (6×5×4!)/4! = 30')+eq('n!+(n−1)! = (n+1)(n−1)!'),
+'<h3>4. Persamaan dan penerapan</h3><p>(n+1)!/(n−1)! = (n+1)n. Menyusun n benda berbeda: n! cara. Jika ada huruf kembar, bagi dengan faktorial jumlah huruf kembar. Memilih ketua, sekretaris, dan bendahara dari n orang: n!/(n−3)!.</p><p>Jika 2 orang harus berdampingan, anggap satu blok: 2 × (n−1)! cara.</p>'];
+const EX=[['Berapa 3!?','3! = 3 × 2 × 1 = 6'],['Berapa 4! − 3!?','4! = 24 dan 3! = 6, sehingga 24 − 6 = 18'],['Sederhanakan 7!/5!','7!/5! = (7×6×5!)/5! = 7×6 = 42'],['Jika (n+1)!/(n−1)! = 20, berapa n?','(n+1)n = 20 = 5×4, jadi n = 4']];
+const f=n=>n<2?1:n*f(n-1),rn=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function make(t){let a=rn(3,6),b=rn(1,a-1),k=rn(2,4),q,v,w,type=rn(0,3);
+if(t==0){a=rn(0,4);q=a+'! = …';v=f(a);w=a?a+' × … × 1 = '+v:'Menurut definisi, 0! = 1'}
+else if(t==1){[q,v,w]=[[a+'! = …',f(a),a+'! dikalikan turun sampai 1'],[a+'! + '+b+'! = …',f(a)+f(b),f(a)+' + '+f(b)],[a+'! − '+b+'! = …',f(a)-f(b),f(a)+' − '+f(b)],[k+' × '+a+'! = …',k*f(a),k+' × '+f(a)]][type]}
+else if(t==2){a=rn(5,9);b=rn(2,3);[q,v,w]=[[a+'!/'+(a-b)+'! = …',f(a)/f(a-b),'Coret '+(a-b)+'!, kalikan '+b+' bilangan teratas'],[a+'!/('+(a-b)+'! × '+b+'!) = …',f(a)/f(a-b)/f(b),(f(a)/f(a-b))+' ÷ '+f(b)],['('+a+'! + '+(a-1)+'!)/'+(a-1)+'! = …',a+1,'Faktorkan '+(a-1)+'!: tersisa '+a+' + 1'],['('+a+'! − '+(a-1)+'!)/'+(a-2)+'! = …',(a-1)*(a-1),(a-1)+'!×('+a+'−1) dibagi '+(a-2)+'! = '+(a-1)+' × '+(a-1)]][type]}
+else{a=rn(4,8);type=rn(0,4);const word=[['BUKU',12,'4!/2!'],['MAMA',6,'4!/(2!×2!)'],['KATAK',30,'5!/(2!×2!)'],['APEL',24,'4!'],['SASAS',10,'5!/(3!×2!)'],['BOLA',24,'4!'],['PAPAYA',60,'6!/(3!×2!)']][rn(0,6)];
+[q,v,w]=[['Jika (n+1)!/(n−1)! = '+(a+1)*a+', nilai n adalah …',a,'(n+1)n = '+(a+1)+' × '+a],['Jika n!/(n−2)! = '+a*(a-1)+', nilai n adalah …',a,'n(n−1) = '+a+' × '+(a-1)],['Dari '+a+' siswa dipilih ketua, sekretaris, dan bendahara (tidak rangkap). Banyak cara?',a*(a-1)*(a-2),a+'!/'+(a-3)+'! = '+a+'×'+(a-1)+'×'+(a-2)],[a+' anak berbaris, Ani dan Budi harus berdampingan. Banyak susunan?',2*f(a-1),'2 × '+(a-1)+'!'],['Banyak susunan huruf berbeda dari kata '+word[0]+'?',word[1],word[2]+' = '+word[1]]][type]}
+const o=new Set([v]);for(const x of[v+1,v*2,v-1,v+a,Math.floor(v/2),v+6].sort(()=>Math.random()-.5))if(o.size<5&&x>=0)o.add(x);for(let i=2;o.size<5;i++)o.add(v+i);
+return{q,v,w:w+', hasilnya '+v,o:[...o].sort(()=>Math.random()-.5)}}
+let Q;const seen=new Set();
+function fresh(t){let q,i=0;do q=make(t);while(seen.has(q.q)&&++i<30);seen.add(q.q);return q}
+function step(){const c=C[Q.c],t=c[2];
+if(Q.s==0)open('<h2>Tahap 1: Materi</h2>'+(t?'<p><small>Dasar: n! = n × (n−1) × … × 1, dan 0! = 1.</small></p>':'')+MAT[t]+'<button class="go" data-a="next">Lanjut ke contoh soal</button>');
+else if(Q.s==1)open('<h2>Tahap 2: Contoh soal</h2><h3>'+EX[t][0]+'</h3><p>Langkah pengerjaan:</p>'+eq(EX[t][1])+(t==3?'<h3>Susunan huruf BUKU?</h3><p>4 huruf, U muncul 2 kali: 4!/2! = 24/2 = 12.</p>':'')+'<button class="go" data-a="next">Mulai latihan</button>');
+else{Q.cur=Q.cur||fresh(t);open('<h2>Tahap 3: Latihan '+(Q.n+1)+'/'+NQ[t]+'</h2><p class="f">'+Q.cur.q+'</p>'+Q.cur.o.map((o,i)=>'<button class="opt" data-a="ans" data-v="'+o+'">'+'ABCDE'[i]+'. '+o+'</button>').join(''))}}
+function answer(v){const p=me(),c=C[Q.c],ok=v==Q.cur.v;p.done++;ok?p.ok++:p.no++;
+if(ok){p.xp+=5+c[2]*5;Q.n++;sfx('ok');fx('🌟')}else sfx('no');
+const w=Q.cur.w;Q.cur=null;
+if(Q.n==NQ[c[2]]){p.money-=c[3];p.inv[Q.c]=(p.inv[Q.c]||0)+1;p.got.push(c[0]);if(!p.tiers.includes(c[2]))p.tiers.push(c[2]);const a=['a0','a0','a2','a3'][c[2]];if(!p.ach.includes(a))p.ach.push(a);sfx('buy');fx(c[1]);open('<h2>Correct! Kamu berhasil!</h2><p class="f"><span class="blk">'+c[1]+' Bibit '+c[0]+' masuk inventaris</span></p><button class="go" data-a="garden">Ke kebunku</button>')}
+else open('<h2>'+(ok?'Correct! Kamu berhasil!':'Belum tepat')+'</h2><p>'+(ok?'':'Pembahasan: ')+w+'.</p><button class="go" data-a="next">'+(ok?'Soal berikutnya':'Coba soal setara')+'</button>');save()}
+// garden
+const inv=(j)=>{const p=me(),l=Object.keys(p.inv).filter(i=>p.inv[i]>0);open('<h2>'+(j==null?'Inventaris':'Pilih bibit untuk tanah ini')+'</h2>'+(l.map(i=>'<div class="row"><span>'+C[i][1]+' '+C[i][0]+' ×'+p.inv[i]+'</span>'+(j==null?'<small>Tap tanah kosong di kebunmu</small>':'<button class="go" data-a="plant" data-v="'+i+','+j+'">Plant</button>')+'</div>').join('')||'<p>Belum ada bibit. Ambil wortel gratis di Seed Shop.</p>')+'<h3>Hasil panen</h3><p>'+(Object.keys(p.crop).filter(i=>p.crop[i]).map(i=>C[i][1]+'×'+p.crop[i]).join(' ')||'Kosong')+'</p>')};
+function tapTile({pl,j}){if(pl!=S.cur)return toast('Ini kebun milik '+esc(S.p[pl].name));const x=me().plots[j];if(!x)return inv(j);if(stage(x)==5)return harvest(j);
+open('<h2>'+C[x.c][1]+' '+C[x.c][0]+'</h2><p>'+['Seed','Sprout','Growing','Mature'][stage(x)-1]+' · siap dalam '+Math.ceil(C[x.c][5]-x.g)+' detik</p><progress max="'+C[x.c][5]+'" value="'+x.g+'" style="width:100%"></progress><p><button class="go" data-a="water" data-v="'+j+'">💧 Siram</button></p>')}
+function harvest(j){const p=me(),x=p.plots[j];p.crop[x.c]=(p.crop[x.c]||0)+1;p.plots[j]=null;p.xp+=15;if(!p.ach.includes('harvest'))p.ach.push('harvest');sfx('harvest');fx(C[x.c][1]);toast('Dipanen: '+C[x.c][0]);save()}
+function sellPage(){const p=me(),l=Object.keys(p.crop).filter(i=>p.crop[i]),r=p.plots.filter(x=>x&&stage(x)==5);open('<h2>SELL</h2>'+(r.length?'<p>Siap dipanen: '+r.map(x=>C[x.c][1]+' '+C[x.c][0]).join(', ')+'</p><button data-a="all">Panen semua</button>':'')+(l.map(i=>'<div class="row"><span>'+C[i][1]+' '+C[i][0]+' ×'+p.crop[i]+'</span><span>@'+C[i][4]+' = '+C[i][4]*p.crop[i]+'</span></div>').join('')||'<p>Belum ada hasil panen. Panen tanaman yang sudah siap.</p>')+(l.length?'<p class="f">Total 💰'+l.reduce((s,i)=>s+C[i][4]*p.crop[i],0)+'</p><button class="go" data-a="dosell">Jual semua</button>':''))}
+const TUT=['🏡 Pilih petak kebun milikmu','🏪 Kunjungi Seed Shop','🌱 Pilih bibit','📘 Pelajari materi','📝 Pelajari contoh soal','🧠 Kerjakan latihan','🎁 Dapatkan bibit','🪴 Tanam di kebun','💧 Rawat sampai tumbuh','🧺 Panen tanaman matang','💰 Jual di Sell Shop','💎 Beli bibit yang lebih langka'];
+const A={close:shut,seeds:()=>{go(-24,2,1);talk(0)},sell:()=>{go(24,2,1);talk(1)},garden:()=>{shut();const[x,z]=plotPos[S.cur];go(x,z,1)},talk:v=>talk(+v),shop,sell2:sellPage,inv:()=>inv(),
+learnSeed:v=>{Q={c:+v,s:0,n:0};step()},next:()=>{if(Q.s<2)Q.s++;step()},ans:v=>answer(+v),
+plant:v=>{const[i,j]=v.split(',').map(Number),p=me();if(p.inv[i]>0&&!p.plots[j]){p.inv[i]--;p.plots[j]={c:i,g:0,w:0};sfx('plant');fx('🌱');save()}shut()},
+water:v=>{const x=me().plots[v];shut();if(!x)return;if(x.w==stage(x))return toast('Sudah disiram. Tunggu tahap berikutnya.');x.w=stage(x);x.g=Math.min(C[x.c][5],x.g+C[x.c][5]*.12);sfx('water');fx('💧')},
+all:()=>{me().plots.forEach((x,j)=>x&&stage(x)==5&&harvest(j));sellPage()},
+dosell:()=>{const p=me();let t=0;for(const i in p.crop)t+=C[i][4]*p.crop[i];p.crop={};p.money+=t;sfx('sell');fx('💰');save();open('<h2>Terjual!</h2><p class="f"><span class="blk">+💰'+t+'</span></p>')},
+learn:()=>open('<h2>Learn Factorial</h2>'+['Tujuan Pembelajaran','Materi','Contoh Soal','Refleksi','Cara Memainkan'].map((t,i)=>'<button class="opt" data-a="sec" data-v="'+i+'">'+t+'</button>').join('')),
+sec:v=>open([()=>'<h2>Tujuan</h2><ol><li>Memahami pengertian faktorial.</li><li>Menulis notasi faktorial dengan benar.</li><li>Menghitung nilai faktorial.</li><li>Menyederhanakan bentuk dengan sifat faktorial.</li><li>Menyelesaikan masalah terkait faktorial.</li></ol>',
+()=>'<h2>Materi</h2>'+MAT.join('')+'<h3>Nilai faktorial</h3><p>'+[0,1,2,3,4,5,6,7].map(n=>n+'! = '+f(n)).join('<br>')+'</p>',
+()=>'<h2>Contoh, mudah ke sulit</h2>'+EX.map(e=>'<h3>'+e[0]+'</h3><p>'+e[1]+'</p>').join(''),
+()=>'<h2>Refleksi</h2>'+['Apa yang kamu pelajari hari ini?','Apakah kamu sudah memahami konsep faktorial?','Bagian mana yang paling mudah?','Bagian mana yang masih sulit?','Bagaimana strategimu menyelesaikan tantangan?'].map((q,i)=>'<p>'+q+'<textarea data-r="'+i+'">'+esc(me().ref[i]||'')+'</textarea></p>').join('')+'<small>Tersimpan otomatis.</small>',
+()=>'<h2>Cara Memainkan</h2>'+TUT.map((t,i)=>'<div class="row blk" style="display:block;animation-delay:'+i*.15+'s">'+(i+1)+'. '+t+'</div>').join('')+'<p>Tekan tombol ▲▼◀▶ atau tap tanah untuk berjalan, tap petak untuk menanam, menyiram, atau memanen.</p>'][v]()),
+stats:()=>{const p=me();open('<h2>Progres '+esc(p.name)+'</h2><p>Soal dikerjakan: '+p.done+'<br>Benar: '+p.ok+' · Salah: '+p.no+'<br>Bibit diperoleh: '+(p.got.join(', ')||'-')+'<br>Tingkat selesai: '+(p.tiers.map(t=>TIER[t]).join(', ')||'-')+'<br>Kebun: '+p.plots.filter(x=>x).length+'/6 petak ditanami, level '+lvl(p)+'</p><h3>Achievement</h3>'+Object.keys(ACH).map(k=>'<p>'+(p.ach.includes(k)?'🏆 ':'🔒 ')+ACH[k]+'</p>').join(''))},
+set:()=>open('<h2>Settings</h2><h3>Pemain aktif (bergiliran)</h3><select data-s="cur">'+S.p.map((p,i)=>'<option value="'+i+'"'+(i==S.cur?' selected':'')+'>Petak '+(i+1)+': '+esc(p.name)+'</option>').join('')+'</select><p>Nama <input data-s="name" maxlength="14" value="'+esc(me().name)+'"></p>'+[['mu','Music','mv'],['sf','Sound effect','sv']].map(([k,n,v])=>'<p><label><input type="checkbox" data-s="'+k+'"'+(S[k]?' checked':'')+'> '+n+'</label><br>Volume <input type="range" min="0" max="1" step=".1" data-s="'+v+'" value="'+S[v]+'"></p>').join(''))};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){A[b.dataset.a](b.dataset.v);hud()}});
+document.addEventListener('input',e=>{const d=e.target.dataset,v=e.target.value;if(d.r!=null)me().ref[d.r]=v;else if(d.s=='cur'){S.cur=+v;Q=null;A.garden();drawSigns()}else if(d.s=='name'){me().name=v||'Pemain '+(S.cur+1);drawSigns()}else if(d.s)S[d.s]=e.target.type=='checkbox'?e.target.checked:+v;else return;save();hud()});
+function resize(){R.setSize(innerWidth,document.body.clientHeight);cam.aspect=innerWidth/document.body.clientHeight;cam.updateProjectionMatrix()}
+onresize=()=>{resize();hud()};resize();drawSigns();A.garden();hud();
+let last=Date.now(),acc=0,held=0;addEventListener("pointerdown",()=>held=1);for(const n of["pointerup","pointercancel"])addEventListener(n,()=>setTimeout(()=>held=0,50));
+(function loop(){requestAnimationFrame(loop);const now=Date.now(),dt=(now-last)/1000;last=now;
+S.p.forEach(p=>p.plots.forEach(x=>x&&(x.g=Math.min(C[x.c][5],x.g+dt))));
+if($('modal').style.display!='flex'){const dx=(keys.ArrowRight||0)-(keys.ArrowLeft||0),dz=(keys.ArrowDown||0)-(keys.ArrowUp||0);if(dx||dz)go(Math.max(-32,Math.min(32,av.position.x+dx*2)),Math.max(-22,Math.min(22,av.position.z+dz*2)))}
+const d=target.clone().sub(av.position),l=d.length();if(l>.05){av.position.addScaledVector(d,Math.min(1,14*dt/l));av.rotation.y=Math.atan2(d.x,d.z)}
+const k=cam.aspect<1?1.45:1;cam.position.set(av.position.x,17*k,av.position.z+19*k);cam.lookAt(av.position);
+drawPlants();for(const n in models){const m=models[n].m;if(m){m.scale.setScalar(m.scale.x+(1-m.scale.x)*.08);m.rotation.y=Math.sin(now/900+ +n)*.12}}
+acc+=dt;if(acc>1&&!held){acc=0;hud();save()}R.render(sc,cam)})();
+</script></body></html>
